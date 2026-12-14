@@ -88,27 +88,27 @@ add_library(ta_roienc
     src/adaptive/qp_rate_limit.cpp
     src/adaptive/box_steadier.cpp
     src/adaptive/roi_delay.cpp
-    src/metadata/cbor_io.cpp
-    src/metadata/sei_record.cpp
-    src/metadata/metadata_file.cpp
+    src/records/cbor_io.cpp
+    src/records/sei_record.cpp
+    src/records/metadata_file.cpp
     src/engine/common/engine_catalog.cpp
-    src/core/engine_order.cpp
-    src/core/coding_profile.cpp
-    src/core/log.cpp
-    src/core/memory_kind.cpp
-    src/core/rules.cpp
-    src/core/pixel_layout.cpp
-    src/core/effort.cpp
-    src/core/roi_picture_pipeline.cpp
-    src/core/picture_view.cpp
-    src/core/roi_coder.cpp
-    src/core/encode_core.cpp
-    src/core/engine_deleters.cpp
+    src/runtime/engine_order.cpp
+    src/runtime/coding_profile.cpp
+    src/runtime/log.cpp
+    src/runtime/memory_kind.cpp
+    src/runtime/rules.cpp
+    src/runtime/pixel_layout.cpp
+    src/runtime/effort.cpp
+    src/runtime/roi_picture_pipeline.cpp
+    src/runtime/picture_view.cpp
+    src/runtime/roi_coder.cpp
+    src/runtime/encode_core.cpp
+    src/runtime/engine_deleters.cpp
 )
 target_include_directories(ta_roienc
     PUBLIC  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
             $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
-    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/core
+    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src
     # The arithmetic tests and Transcoder include these headers directly. BUILD_INTERFACE
     # only -- these are internal headers and are not installed, so an installed consumer
@@ -134,7 +134,7 @@ function(ta_roienc_add_backend_component name)
     target_include_directories(${name}
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src
-        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/core)
+        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime)
     target_compile_options(${name} PRIVATE ${TA_ROIENC_WARNINGS})
     target_compile_definitions(${name} PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_link_libraries(${name} PUBLIC ta_roienc)
@@ -201,9 +201,9 @@ endif()
 # ---------------------------------------------------------------------------
 if(TA_ROIENC_BUILD_FFMPEG_INTEROP)
     add_library(ta_roienc_ffmpeg_interop
-        src/core/av_picture_ref.cpp
-        src/core/av_picture_bridge.cpp
-        src/core/av_log_bridge.cpp
+        src/runtime/av_picture_ref.cpp
+        src/runtime/av_picture_bridge.cpp
+        src/runtime/av_log_bridge.cpp
         src/engine/common/av_pixel_layout.cpp
         src/engine/common/av_hw_device.cpp
     )
@@ -211,7 +211,7 @@ if(TA_ROIENC_BUILD_FFMPEG_INTEROP)
         PUBLIC  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
                 $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src
-        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/core)
+        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime)
     target_include_directories(ta_roienc_ffmpeg_interop SYSTEM PUBLIC ${FFMPEG_INCLUDE_DIRS})
     if(FFMPEG_LIBRARY_DIRS)
         target_link_directories(ta_roienc_ffmpeg_interop PUBLIC $<BUILD_INTERFACE:${FFMPEG_LIBRARY_DIRS}>)
@@ -249,7 +249,7 @@ endif()
 # ---------------------------------------------------------------------------
 if(TA_ROIENC_BUILD_DECODE)
     add_library(ta_roienc_decode
-        src/core/picture_input.cpp
+        src/runtime/picture_input.cpp
         src/decode/decode_engine.cpp
         src/decode/decode_hardware.cpp
         src/decode/decode_core.cpp
@@ -258,7 +258,7 @@ if(TA_ROIENC_BUILD_DECODE)
         PUBLIC  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
                 $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src
-        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/core
+        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/decode)
     target_include_directories(ta_roienc_decode SYSTEM PUBLIC ${FFMPEG_INCLUDE_DIRS})
     if(FFMPEG_LIBRARY_DIRS)
@@ -286,15 +286,15 @@ if(TA_ROIENC_BUILD_TRANSCODER)
         message(FATAL_ERROR "TA_ROIENC_BUILD_TRANSCODER needs TA_ROIENC_BUILD_DECODE: Transcoder decodes")
     endif()
     add_library(ta_roienc_transcoder
-        src/core/recode_file.cpp
-        src/core/transcoder.cpp
-        src/core/file_muxer.cpp
+        src/runtime/recode_file.cpp
+        src/runtime/transcoder.cpp
+        src/runtime/file_muxer.cpp
     )
     target_include_directories(ta_roienc_transcoder
         PUBLIC  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
                 $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src
-        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/core)
+        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime)
     target_include_directories(ta_roienc_transcoder SYSTEM PUBLIC ${FFMPEG_INCLUDE_DIRS})
     if(FFMPEG_LIBRARY_DIRS)
         target_link_directories(ta_roienc_transcoder PUBLIC $<BUILD_INTERFACE:${FFMPEG_LIBRARY_DIRS}>)
@@ -442,7 +442,7 @@ if(TA_ROIENC_BUILD_TESTS)
     add_test(NAME bit_allowance COMMAND bit_allowance_test)
 
     # roi_coder_test drives the pipeline through a backend that fails on purpose, so it
-    # needs the internal header the pipeline lives behind: src/core is PRIVATE on ta_roienc
+    # needs the internal header the pipeline lives behind: src/runtime is PRIVATE on ta_roienc
     # because these are not installed, and the test is inside the project rather than a
     # consumer of it.
     # ta_roienc_all rather than ta_roienc: the fake backend is the only one this test registers, but
@@ -451,7 +451,7 @@ if(TA_ROIENC_BUILD_TESTS)
     add_executable(roi_coder_test tests/unit/roi_coder_test.cpp)
     target_link_libraries(roi_coder_test PRIVATE ta_roienc_all)
     target_include_directories(roi_coder_test PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/core ${CMAKE_CURRENT_SOURCE_DIR}/src)
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_compile_options(roi_coder_test PRIVATE ${TA_ROIENC_WARNINGS})
     add_test(NAME roi_coder COMMAND roi_coder_test)
 
@@ -461,7 +461,7 @@ if(TA_ROIENC_BUILD_TESTS)
     add_executable(encode_faults_test tests/unit/encode_faults_test.cpp)
     target_link_libraries(encode_faults_test PRIVATE ta_roienc_all)
     target_include_directories(encode_faults_test PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/core ${CMAKE_CURRENT_SOURCE_DIR}/src)
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_compile_options(encode_faults_test PRIVATE ${TA_ROIENC_WARNINGS})
     add_test(NAME encode_faults COMMAND encode_faults_test)
 
@@ -487,7 +487,7 @@ if(TA_ROIENC_BUILD_TESTS)
 
     # cbor_io_test compiles the encoder directly rather than linking the library: it checks a
     # format against RFC 8949's own vectors, and has no business needing FFmpeg to do it.
-    add_executable(cbor_io_test tests/unit/cbor_io_test.cpp src/metadata/cbor_io.cpp)
+    add_executable(cbor_io_test tests/unit/cbor_io_test.cpp src/records/cbor_io.cpp)
     target_compile_options(cbor_io_test PRIVATE ${TA_ROIENC_WARNINGS})
     add_test(NAME cbor_io COMMAND cbor_io_test)
 
@@ -526,14 +526,14 @@ if(TA_ROIENC_BUILD_TESTS)
     # capability rather than a test that says so.
     add_executable(log_test tests/unit/log_test.cpp)
     target_link_libraries(log_test PRIVATE ta_roienc_all)
-    target_include_directories(log_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/core)
+    target_include_directories(log_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime)
     target_compile_options(log_test PRIVATE ${TA_ROIENC_WARNINGS})
     add_test(NAME log COMMAND log_test)
 
     # The runtime guards, tested directly: they are pure functions.
     add_executable(live_tuning_warnings_test tests/unit/live_tuning_warnings_test.cpp)
     target_link_libraries(live_tuning_warnings_test PRIVATE ta_roienc_all)
-    target_include_directories(live_tuning_warnings_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/core)
+    target_include_directories(live_tuning_warnings_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime)
     target_compile_options(live_tuning_warnings_test PRIVATE ${TA_ROIENC_WARNINGS})
     add_test(NAME live_tuning_warnings COMMAND live_tuning_warnings_test)
 

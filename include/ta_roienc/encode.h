@@ -258,7 +258,7 @@ public:
 private:
     friend std::unique_ptr<VideoEncoder> CreateVideoEncoder(const EncodeOptions&);
     /// The same assembly against a EngineCatalog the caller built, declared in
-    /// src/core/transcoder_assembly.h and not here: the registry is chosen by whoever
+    /// src/runtime/transcoder_assembly.h and not here: the registry is chosen by whoever
     /// assembles the deployment, which is this project, not by whoever calls the library.
     /// Named here only because it has to be, to build what CreateVideoEncoder builds.
     /// EngineCatalog is already declared at namespace scope by ta_roienc/basics.h.

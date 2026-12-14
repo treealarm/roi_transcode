@@ -7,9 +7,9 @@
 // public header that borrowed those numbers would be promising something another project's
 // release notes get to break. Here it can only be wrong in one place.
 //
-// It sits under engine/common rather than core/ because everything that needs it is an
+// It sits under engine/common rather than runtime/ because everything that needs it is an
 // FFmpeg-side file, and the core stays on the other side of that boundary. The name of a
-// pixel format is a different question and lives in core: pixel_layout_name is public
+// pixel format is a different question and lives in runtime: pixel_layout_name is public
 // API (picture_store.h) and knows nothing about FFmpeg.
 
 #include "ta_roienc/picture_store.h"

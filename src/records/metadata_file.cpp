@@ -1,6 +1,6 @@
 // The NDJSON sidecar record.
 //
-// By hand, and for the same reason src/metadata/cbor_io.cpp is: the core links nothing, and
+// By hand, and for the same reason src/records/cbor_io.cpp is: the core links nothing, and
 // this is one fixed schema rather than arbitrary JSON. A parser would be the larger half of
 // a dependency we do not need.
 //

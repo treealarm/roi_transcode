@@ -7,7 +7,7 @@
 // runs for a backend without its own, and the degradation counters that only move when a
 // backend says something went wrong.
 //
-// Reached through CreateVideoEncoderIn (src/core/transcoder_assembly.h) with a registry holding
+// Reached through CreateVideoEncoderIn (src/runtime/transcoder_assembly.h) with a registry holding
 // nothing but the fake. Not a switch inside the shipping encoder: a fault path that exists
 // only because it is tested is worse than an untested one, because it also ships.
 

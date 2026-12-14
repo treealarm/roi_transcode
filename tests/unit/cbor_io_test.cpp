@@ -5,7 +5,7 @@
 // are the vectors from RFC 8949 Appendix A, compared byte for byte, and the CRC-32C values
 // are the published ones for their inputs.
 
-#include "../../src/metadata/cbor_io.h"
+#include "../../src/records/cbor_io.h"
 
 #include <cstdio>
 #include <cstdlib>
