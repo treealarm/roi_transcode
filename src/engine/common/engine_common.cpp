@@ -555,6 +555,7 @@ Verdict LibavEngine::Flush(EngineRun& session) const
 const IEngine& onevpl_backend();
 const IEngine& vaapi_backend();
 const IEngine& nvenc_backend();
+const IEngine& media_foundation_backend();
 const IEngine& x264_backend();
 const IEngine& x265_backend();
 
@@ -564,7 +565,7 @@ Verdict RegisterFfmpegEngines(EngineCatalog& registry) noexcept
 {
     for (const IEngine* backend :
          {&x264_backend(), &x265_backend(), &onevpl_backend(), &vaapi_backend(),
-             &nvenc_backend()}) {
+             &nvenc_backend(), &media_foundation_backend()}) {
         if (const Verdict s = registry.Register(*backend); !s.ok()) {
             return s;
         }

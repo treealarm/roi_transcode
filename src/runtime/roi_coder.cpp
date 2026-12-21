@@ -36,6 +36,9 @@ const char* RoiCoder::label() const
     case Engine::Nvenc:
         return h264 ? "h264_nvenc (NVIDIA NVENC, no regions)"
                     : "hevc_nvenc (NVIDIA NVENC, no regions)";
+    case Engine::MediaFoundation:
+        return h264 ? "h264_mf (Media Foundation, no regions)"
+                    : "hevc_mf (Media Foundation, no regions)";
     default:
         return h264 ? "libx264 (CPU)" : "libx265 (CPU)";
     }

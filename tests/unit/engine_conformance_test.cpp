@@ -503,6 +503,7 @@ int main()
         {Engine::IntelOneVplDirect, "onevpldirect"},
         {Engine::Vaapi, "vaapi"},
         {Engine::Nvenc, "nvenc"},
+        {Engine::MediaFoundation, "mediafoundation"},
     };
 
     std::printf("H.264: encode, decode, frame count, PTS, EOS:\n");

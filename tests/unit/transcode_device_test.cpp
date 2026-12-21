@@ -1,4 +1,5 @@
-// A hardware encoder fed by the decoder in front of it: the frames have to stay on the GPU.
+// A hardware encoder fed by the decoder in front of it: the frames have to stay on the GPU,
+// for the production path (HEVC Main to H.264) as well as H.264 to H.264.
 //
 // Transcoder hands its decoder the device the encoder names (VideoEncoder::HardwareDevice).
 // For VA-API and NVENC that is the encoder's own; for QSV it is the device QSV runs on top of,
@@ -99,7 +100,7 @@ int64_t frames_in_place(const Collecting& out)
     return right;
 }
 
-void stays_on_the_gpu(Engine engine, const char* name,
+void stays_on_the_gpu(Engine engine, const char* name, SourceCodec source, const char* source_name,
     const std::vector<std::vector<uint8_t>>& input)
 {
     TranscoderOptions p;
@@ -107,7 +108,7 @@ void stays_on_the_gpu(Engine engine, const char* name,
     p.height = kHeight;
     p.time_base_num = 1;
     p.time_base_den = 25;
-    p.codec = SourceCodec::H264;
+    p.codec = source;
     p.settings.encoder = engine;
     p.settings.codec = Coding::H264;
     // No hardware backend carries SEI, and asking would be answered with a fallback.
@@ -118,7 +119,7 @@ void stays_on_the_gpu(Engine engine, const char* name,
     try {
         session = std::make_unique<Transcoder>(p, &sink);
     } catch (const std::exception& e) {
-        std::printf("  skip  %-8s %s\n", name, e.what());
+        std::printf("  skip  %-15s %-4s -> h264  %s\n", name, source_name, e.what());
         return;
     }
     CHECK(session->engine_used() == engine);
@@ -130,14 +131,16 @@ void stays_on_the_gpu(Engine engine, const char* name,
 
     const int64_t submitted = static_cast<int64_t>(input.size());
     const int64_t units = static_cast<int64_t>(sink.units.size());
+    // Checked by picture, in the order the pictures come out: frame i of the output has to
+    // show frame i of the input, which a reordered or mismatched frame does not.
     const int64_t in_place = frames_in_place(sink);
-    std::printf("  %-4s  %-8s decoded on '%s', %lld frames, %lld uploaded, %lld converted, "
-                "%lld units, %lld pictures right\n",
+    std::printf("  %-4s  %-15s %-4s -> h264  decoded on '%s', %lld frames, %lld uploaded, "
+                "%lld converted, %lld units, %lld pictures right\n",
         !r.decoder_hardware.empty() && r.frames_uploaded == 0 && units == submitted
                 && in_place == units
             ? "ok"
             : "FAIL",
-        name, r.decoder_hardware.c_str(), static_cast<long long>(r.frames),
+        name, source_name, r.decoder_hardware.c_str(), static_cast<long long>(r.frames),
         static_cast<long long>(r.frames_uploaded), static_cast<long long>(r.frames_converted),
         static_cast<long long>(units), static_cast<long long>(in_place));
     // Every frame submitted came out, which is what says the mapped frames encoded rather
@@ -154,10 +157,22 @@ void stays_on_the_gpu(Engine engine, const char* name,
 
 int main()
 {
-    const std::vector<std::vector<uint8_t>> units =
+    const std::vector<std::vector<uint8_t>> h264 =
         sample_stream::annex_b_h264(kWidth, kHeight, kFrames);
-    stays_on_the_gpu(Engine::IntelOneVpl, "qsv", units);
-    stays_on_the_gpu(Engine::Vaapi, "vaapi", units);
-    stays_on_the_gpu(Engine::Nvenc, "nvenc", units);
+    const std::vector<std::vector<uint8_t>> hevc =
+        sample_stream::annex_b_hevc(kWidth, kHeight, kFrames);
+    const struct {
+        Engine engine;
+        const char* name;
+    } engines[] = {
+        {Engine::IntelOneVpl, "qsv"},
+        {Engine::Vaapi, "vaapi"},
+        {Engine::Nvenc, "nvenc"},
+        {Engine::MediaFoundation, "mediafoundation"},
+    };
+    for (const auto& e : engines) {
+        stays_on_the_gpu(e.engine, e.name, SourceCodec::H264, "h264", h264);
+        stays_on_the_gpu(e.engine, e.name, SourceCodec::H265, "hevc", hevc);
+    }
     return 0;
 }

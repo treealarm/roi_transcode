@@ -49,6 +49,10 @@ enum class Engine {
     /// NVIDIA NVENC through libavcodec, on a CUDA device. It takes no regions: libavcodec's
     /// nvenc reads no AVRegionOfInterest, so the whole picture gets the same quantiser.
     Nvenc,
+    /// Media Foundation through libavcodec, on a Direct3D 11 device: Windows' own encoder
+    /// framework, whose hardware MFTs every GPU vendor's driver installs. It takes no
+    /// regions either, and needs `hw_encoding` to avoid a software MFT.
+    MediaFoundation,
 };
 
 

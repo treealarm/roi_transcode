@@ -390,6 +390,8 @@ void each_backend_identifier_gets_its_own_label()
             "libx265 (CPU, direct API, per-block quantOffsets)"},
         {Engine::IntelOneVplDirect, Coding::H264, "h264 (Intel oneVPL, direct API, mfxExtMBQP)"},
         {Engine::IntelOneVplDirect, Coding::H265, "hevc (Intel oneVPL, direct API, mfxExtMBQP)"},
+        {Engine::MediaFoundation, Coding::H264, "h264_mf (Media Foundation, no regions)"},
+        {Engine::MediaFoundation, Coding::H265, "hevc_mf (Media Foundation, no regions)"},
     };
     for (const auto& one : cases) {
         StubEngine backend;

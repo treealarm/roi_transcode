@@ -1,8 +1,8 @@
 #pragma once
 
-// A short H.264 stream for the tests that need compressed input, made by this library's own
-// software encoder rather than read from a fixture: Annex-B with the parameter sets in band,
-// one access unit per frame, and nothing checked in.
+// A short H.264 or HEVC stream for the tests that need compressed input, made by this
+// library's own software encoder rather than read from a fixture: Annex-B with the parameter
+// sets in band, one access unit per frame, and nothing checked in.
 
 #include "ta_roienc/access_unit.h"
 #include "ta_roienc/encode.h"
@@ -44,9 +44,11 @@ inline void require(bool ok, const char* what)
     }
 }
 
-/// `frames` access units of H.264 at width x height and 25 fps, in encode order and one to a
-/// vector.
-inline std::vector<std::vector<uint8_t>> annex_b_h264(int32_t width, int32_t height, int64_t frames)
+/// `frames` access units at width x height and 25 fps, in encode order and one to a vector.
+/// The software encoder is given no B-frames by the library, so encode and display order
+/// agree and a test can read frame `i` of the decoded output as frame `i` of the input.
+inline std::vector<std::vector<uint8_t>> annex_b(ta_roienc::Engine encoder_kind,
+    ta_roienc::Coding output_codec, int32_t width, int32_t height, int64_t frames)
 {
     using namespace ta_roienc;
 
@@ -55,8 +57,8 @@ inline std::vector<std::vector<uint8_t>> annex_b_h264(int32_t width, int32_t hei
     cfg.input.height = height;
     cfg.input.frame_rate = Ratio{25, 1};
     cfg.input.pixel_layout = PixelLayout::YUV420P;
-    cfg.settings.encoder = Engine::X264;
-    cfg.settings.codec = Coding::H264;
+    cfg.settings.encoder = encoder_kind;
+    cfg.settings.codec = output_codec;
     cfg.settings.crf = kCrf;
     cfg.settings.metadata.bitstream_sei = false;
     cfg.log = [](Verbosity, std::string_view) {};
@@ -115,6 +117,18 @@ inline std::vector<std::vector<uint8_t>> annex_b_h264(int32_t width, int32_t hei
     drain();
     require(static_cast<int64_t>(units.size()) == frames, "one access unit per frame");
     return units;
+}
+
+inline std::vector<std::vector<uint8_t>> annex_b_h264(int32_t width, int32_t height, int64_t frames)
+{
+    using namespace ta_roienc;
+    return annex_b(Engine::X264, Coding::H264, width, height, frames);
+}
+
+inline std::vector<std::vector<uint8_t>> annex_b_hevc(int32_t width, int32_t height, int64_t frames)
+{
+    using namespace ta_roienc;
+    return annex_b(Engine::X265, Coding::H265, width, height, frames);
 }
 
 } // namespace sample_stream

@@ -90,4 +90,18 @@ const char* nvenc_preset(Effort p)
     return "p4";
 }
 
+int media_foundation_quality_vs_speed(Effort p)
+{
+    // AVEncCommonQualityVsSpeed runs 0..100, fastest to best. Evenly spaced, so the five
+    // intents stay in order and the middle lands in the middle of the scale.
+    switch (p) {
+    case Effort::Fastest:  return 0;
+    case Effort::Fast:     return 25;
+    case Effort::Balanced: return 50;
+    case Effort::Slow:     return 75;
+    case Effort::Slowest:  return 100;
+    }
+    return 50;
+}
+
 } // namespace ta_roienc

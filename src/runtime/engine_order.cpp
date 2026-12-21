@@ -25,6 +25,7 @@ const char* engine_name(Engine e)
     case Engine::X265Direct: return "x265direct";
     case Engine::IntelOneVplDirect: return "onevpldirect";
     case Engine::Nvenc: return "nvenc";
+    case Engine::MediaFoundation: return "mediafoundation";
     }
     return "?";
 }
@@ -50,12 +51,18 @@ namespace {
 /// Nvenc comes after the Intel ones: it is hardware, so it beats software, but it puts no
 /// regions into the picture, which is what the Intel backends are ahead for.
 ///
+/// MediaFoundation comes after NVENC: it is the Windows hardware framework that every GPU
+/// vendor's driver plugs into, so it is the backstop on a machine whose card NVENC cannot
+/// open -- an AMD card, or an NVIDIA driver too old for the linked headers. It takes no
+/// regions either, and NVENC is ahead of it where both exist because it is the one measured
+/// on this project's hardware.
+///
 /// The software encoders are last because they always work, and both are listed because a
 /// backend that cannot produce the requested codec is skipped here with its reason -- so
 /// H.264 takes X264Direct and H.265 takes X265Direct without the caller choosing.
 constexpr Engine kAutoOrder[] = {
     Engine::IntelOneVplDirect, Engine::IntelOneVpl, Engine::Vaapi, Engine::Nvenc,
-    Engine::X264Direct, Engine::X265Direct};
+    Engine::MediaFoundation, Engine::X264Direct, Engine::X265Direct};
 
 /// "cpu" is Auto over exactly the two software backends: whichever of the two cannot
 /// produce the codec is skipped with its reason logged.
@@ -85,6 +92,7 @@ constexpr NamedEngine kNamedEngines[] = {
     {"onevpldirect", Engine::IntelOneVplDirect, {}},
     {"qsvdirect", Engine::IntelOneVplDirect, {}},
     {"nvenc", Engine::Nvenc, {}},
+    {"mediafoundation", Engine::MediaFoundation, {}},
 };
 
 } // namespace
