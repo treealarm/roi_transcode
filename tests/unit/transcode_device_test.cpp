@@ -56,6 +56,13 @@ constexpr int64_t kEdgeMargin = 4;
 
 class Collecting final : public AccessUnitSink {
 public:
+    struct Unit {
+        std::vector<uint8_t> bytes;
+        int64_t pts = kNoTimestamp;
+        int64_t dts = kNoTimestamp;
+        bool key = false;
+    };
+
     void on_start(const SourceInfo& info) override
     {
         extradata.assign(info.extradata.begin(), info.extradata.end());
@@ -63,10 +70,11 @@ public:
     void on_access_unit(const AccessUnit& unit) override
     {
         const std::span<const uint8_t> bytes = unit.payload.bytes();
-        units.emplace_back(bytes.begin(), bytes.end());
+        units.push_back(Unit{std::vector<uint8_t>(bytes.begin(), bytes.end()),
+            unit.pts, unit.dts, unit.key_frame});
     }
     std::vector<uint8_t> extradata;
-    std::vector<std::vector<uint8_t>> units;
+    std::vector<Unit> units;
 };
 
 /// Whether a decoded frame shows frame `index` of the sample: dark just left of its edge and
@@ -90,12 +98,42 @@ int64_t frames_in_place(const Collecting& out)
     CHECK(decoder.Opened(SourceCodec::H264, out.extradata, DecodeDevice::Cpu()).ok());
     int64_t index = 0;
     int64_t right = 0;
+    bool reported = false;
     const auto check = [&](const Picture& frame, const DecodedPictureInfo&) {
-        right += shows_frame(frame, index) ? 1 : 0;
+        if (shows_frame(frame, index)) {
+            ++right;
+        } else if (!reported) {
+            reported = true;
+            const LayerView luma = frame.shared()->plane(0);
+            const std::span<uint8_t> row = luma.row(kHeight / 2);
+            int64_t first_bright = 0;
+            constexpr int kMiddle = (sample_stream::kDark + sample_stream::kBright) / 2;
+            while (first_bright < kWidth && row[static_cast<std::size_t>(first_bright)] < kMiddle) {
+                ++first_bright;
+            }
+            const int64_t edge = sample_stream::edge_column(kWidth, index);
+            const auto at = [&row](int64_t col) {
+                return col >= 0 && col < kWidth
+                    ? static_cast<int>(row[static_cast<std::size_t>(col)])
+                    : -1;
+            };
+            std::fprintf(stderr,
+                "output %lld: expected edge %lld, first bright col %lld, "
+                "dark px %d, bright px %d; %zu unit(s):",
+                static_cast<long long>(index), static_cast<long long>(edge),
+                static_cast<long long>(first_bright), at(edge - kEdgeMargin),
+                at(std::max<int64_t>(edge + kEdgeMargin, 0)), out.units.size());
+            for (const Collecting::Unit& u : out.units) {
+                std::fprintf(stderr, " [pts=%lld dts=%lld key=%d %zuB]",
+                    static_cast<long long>(u.pts), static_cast<long long>(u.dts),
+                    u.key ? 1 : 0, u.bytes.size());
+            }
+            std::fprintf(stderr, "\n");
+        }
         ++index;
     };
-    for (const std::vector<uint8_t>& unit : out.units) {
-        CHECK(decoder.Push(unit, Stamp{index, Ratio{1, 25}}, check).ok());
+    for (const Collecting::Unit& unit : out.units) {
+        CHECK(decoder.Push(unit.bytes, Stamp{index, Ratio{1, 25}}, check).ok());
     }
     CHECK(decoder.Flush(check).ok());
     CHECK(index == static_cast<int64_t>(out.units.size()));
