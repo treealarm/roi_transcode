@@ -10,9 +10,18 @@
 #include <cstring>
 #include <memory>
 
+#if defined(_WIN32)
+#include <thread>
+
+#include <d3d11.h>
+#endif
+
 extern "C" {
 #include <libavutil/dict.h>
 #include <libavutil/hwcontext.h>
+#if defined(_WIN32)
+#include <libavutil/hwcontext_d3d11va.h>
+#endif
 #include <libswscale/swscale.h>
 }
 
@@ -304,6 +313,58 @@ void retain_hardware_frame(LibavRun& s, AVFrame* send)
     }
 }
 
+#if defined(_WIN32)
+/// Waits for the D3D11 work already queued on the shared device to finish.
+///
+/// A hardware MFT reads its input texture on a context of its own, and D3D11 orders
+/// commands only within one context. The decoder renders into the surface asynchronously
+/// and hands the frame over before the GPU has written it; the MFT can then read the
+/// surface's previous contents -- a frame from a few frames earlier, since the decoder
+/// pool has just handed the surface out again -- and encode that. Seen on the legacy Intel
+/// Quick Sync MFT as one wrong picture every few runs. An event query queued after the
+/// decode and waited on here makes the write complete before the MFT is handed the frame;
+/// the upload path goes through the same context and needs the same fence.
+bool wait_for_d3d11_writes(LibavRun& s)
+{
+    if (!s.hw_device.p) {
+        return false;
+    }
+    const auto* device = static_cast<const AVHWDeviceContext*>(s.hw_device.p->data);
+    if (device->type != AV_HWDEVICE_TYPE_D3D11VA) {
+        return false;
+    }
+    auto* hw = static_cast<AVD3D11VADeviceContext*>(device->hwctx);
+    if (!hw->device || !hw->device_context) {
+        return false;
+    }
+
+    D3D11_QUERY_DESC desc{};
+    desc.Query = D3D11_QUERY_EVENT;
+    ID3D11Query* query = nullptr;
+    if (FAILED(ID3D11Device_CreateQuery(hw->device, &desc, &query))) {
+        return false;
+    }
+
+    if (hw->lock) {
+        hw->lock(hw->lock_ctx);
+    }
+    ID3D11DeviceContext_End(hw->device_context, static_cast<ID3D11Asynchronous*>(query));
+    ID3D11DeviceContext_Flush(hw->device_context);
+    if (hw->unlock) {
+        hw->unlock(hw->lock_ctx);
+    }
+
+    BOOL done = FALSE;
+    HRESULT hr = S_FALSE;
+    while ((hr = ID3D11DeviceContext_GetData(hw->device_context,
+                static_cast<ID3D11Asynchronous*>(query), &done, sizeof(done), 0)) == S_FALSE) {
+        std::this_thread::yield();
+    }
+    ID3D11Query_Release(query);
+    return hr == S_OK;
+}
+#endif
+
 /// A frame on the device under the encoder's own -- a decoder's, handed decode_device --
 /// made an encoder frame without a copy: the mapped frame names the same surface and holds
 /// the decoder's frame until the encoder lets it go. QSV is the one encoder this reaches.
@@ -487,6 +548,14 @@ Verdict LibavEngine::SubmitPicture(EngineRun& session, IPictureStore& frame,
             send = s.hw_frame.p;
         }
 
+        if (s.kind == Engine::MediaFoundation && is_hw_frame(send)) {
+#if defined(_WIN32)
+            if (!wait_for_d3d11_writes(s)) {
+                return Verdict::Error(
+                    "could not wait for the D3D11 frame to be written before Media Foundation");
+            }
+#endif
+        }
         roiav::check(avcodec_send_frame(s.enc.p, send), "send frame");
         if (s.kind == Engine::MediaFoundation && is_hw_frame(send)) {
             retain_hardware_frame(s, send);
