@@ -1,3 +1,9 @@
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#endif
+
 #include "engine/common/engine_common.h"
 #include "ta_roienc/engine_catalog.h"
 
@@ -14,14 +20,12 @@
 #include <thread>
 
 #include <d3d11.h>
+#include <libavutil/hwcontext_d3d11va.h>
 #endif
 
 extern "C" {
 #include <libavutil/dict.h>
 #include <libavutil/hwcontext.h>
-#if defined(_WIN32)
-#include <libavutil/hwcontext_d3d11va.h>
-#endif
 #include <libswscale/swscale.h>
 }
 
@@ -329,7 +333,7 @@ bool wait_for_d3d11_writes(LibavRun& s)
     if (!s.hw_device.p) {
         return false;
     }
-    const auto* device = static_cast<const AVHWDeviceContext*>(s.hw_device.p->data);
+    const auto* device = reinterpret_cast<const AVHWDeviceContext*>(s.hw_device.p->data);
     if (device->type != AV_HWDEVICE_TYPE_D3D11VA) {
         return false;
     }
@@ -341,26 +345,26 @@ bool wait_for_d3d11_writes(LibavRun& s)
     D3D11_QUERY_DESC desc{};
     desc.Query = D3D11_QUERY_EVENT;
     ID3D11Query* query = nullptr;
-    if (FAILED(ID3D11Device_CreateQuery(hw->device, &desc, &query))) {
+    if (FAILED(hw->device->CreateQuery(&desc, &query))) {
         return false;
     }
 
     if (hw->lock) {
         hw->lock(hw->lock_ctx);
     }
-    ID3D11DeviceContext_End(hw->device_context, static_cast<ID3D11Asynchronous*>(query));
-    ID3D11DeviceContext_Flush(hw->device_context);
+    hw->device_context->End(static_cast<ID3D11Asynchronous*>(query));
+    hw->device_context->Flush();
     if (hw->unlock) {
         hw->unlock(hw->lock_ctx);
     }
 
     BOOL done = FALSE;
     HRESULT hr = S_FALSE;
-    while ((hr = ID3D11DeviceContext_GetData(hw->device_context,
+    while ((hr = hw->device_context->GetData(
                 static_cast<ID3D11Asynchronous*>(query), &done, sizeof(done), 0)) == S_FALSE) {
         std::this_thread::yield();
     }
-    ID3D11Query_Release(query);
+    query->Release();
     return hr == S_OK;
 }
 #endif
