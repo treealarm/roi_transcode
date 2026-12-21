@@ -26,6 +26,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
 #include <memory>
 #include <span>
 #include <string>
@@ -168,6 +169,23 @@ void stays_on_the_gpu(Engine engine, const char* name, SourceCodec source, const
         session->submit(input[i], Regions{}, static_cast<int64_t>(i));
     }
     const Outcome r = session->finish();
+
+    if (const char* dump = std::getenv("TA_ROIENC_TEST_DUMP"); dump && *dump) {
+        const std::filesystem::path dir = std::filesystem::path(dump) / name;
+        std::filesystem::create_directories(dir);
+        if (FILE* f = std::fopen((dir / "extradata.bin").string().c_str(), "wb")) {
+            std::fwrite(sink.extradata.data(), 1, sink.extradata.size(), f);
+            std::fclose(f);
+        }
+        for (std::size_t i = 0; i < sink.units.size(); ++i) {
+            char file[64];
+            std::snprintf(file, sizeof(file), "unit-%02zu.bin", i);
+            if (FILE* f = std::fopen((dir / file).string().c_str(), "wb")) {
+                std::fwrite(sink.units[i].bytes.data(), 1, sink.units[i].bytes.size(), f);
+                std::fclose(f);
+            }
+        }
+    }
 
     const int64_t submitted = static_cast<int64_t>(input.size());
     const int64_t units = static_cast<int64_t>(sink.units.size());
