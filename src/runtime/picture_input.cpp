@@ -62,6 +62,14 @@ AVPixelFormat PictureDecoder::choose_format(AVCodecContext* ctx, const AVPixelFo
     // Not an error: the device is there but this stream is not something it decodes -- a
     // ten-bit profile on silicon that has none, most often. Software takes it, and
     // m_hardware_name stays empty so the caller can see that it did.
+    //
+    // It is also how a failed hardware setup arrives: libavcodec offers the format, then
+    // retries get_format without it when the hwaccel will not initialise for this codec
+    // (HEVC on an Ivy Bridge device, for one). The name was set by that first offer and
+    // has to go with the format actually chosen.
+    if (self) {
+        self->m_hardware_name.clear();
+    }
     return formats[0];
 }
 

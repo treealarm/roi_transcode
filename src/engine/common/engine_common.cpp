@@ -291,6 +291,19 @@ bool is_hw_frame(const AVFrame* f)
     return f->hw_frames_ctx != nullptr;
 }
 
+/// Holds a submitted hardware frame until its packet is received. Only Media Foundation
+/// needs this: mfenc drops its AVFrame as soon as the asynchronous MFT's ProcessInput
+/// returns, while the MFT still reads the D3D11 texture -- and the texture's pool reuses an
+/// array slice as soon as the AVBuffer reference is gone. See LibavRun::retained.
+void retain_hardware_frame(LibavRun& s, AVFrame* send)
+{
+    s.retained.emplace_back();
+    if (av_frame_ref(s.retained.back().p, send) < 0) {
+        s.retained.pop_back();
+        roiav::fail("retain a submitted hardware frame");
+    }
+}
+
 /// A frame on the device under the encoder's own -- a decoder's, handed decode_device --
 /// made an encoder frame without a copy: the mapped frame names the same surface and holds
 /// the decoder's frame until the encoder lets it go. QSV is the one encoder this reaches.
@@ -475,6 +488,9 @@ Verdict LibavEngine::SubmitPicture(EngineRun& session, IPictureStore& frame,
         }
 
         roiav::check(avcodec_send_frame(s.enc.p, send), "send frame");
+        if (s.kind == Engine::MediaFoundation && is_hw_frame(send)) {
+            retain_hardware_frame(s, send);
+        }
     } catch (const std::exception& e) {
         return Verdict::Error(e.what());
     }
@@ -524,10 +540,18 @@ Fallible<AccessUnit> LibavEngine::ReceiveAccessUnit(EngineRun& session) const
         return Verdict::Again();
     }
     if (r == AVERROR_EOF) {
+        s.retained.clear();
         return Verdict::EndOfStream();
     }
     if (r < 0) {
         return Verdict::Error("receive packet");
+    }
+
+    // One packet is one consumed input frame, in submission order even when B-frames
+    // reorder the pictures inside the stream. A frame the MFT dropped just keeps its
+    // surface until the next packet releases it.
+    if (!s.retained.empty()) {
+        s.retained.erase(s.retained.begin());
     }
 
     AccessUnit out;

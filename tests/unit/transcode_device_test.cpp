@@ -11,7 +11,9 @@
 // frame's input had it, which a frame mapped from the wrong surface would not.
 //
 // Needs the hardware. A backend that will not open on this machine is skipped and says why;
-// one that opens has to pass.
+// one that opens has to pass. A source the device has no hardware decoder for is skipped as
+// well -- the zero-copy path cannot exist without one -- after its output is still checked for
+// the right pictures, since a software decode feeding a hardware encoder is a supported path.
 
 #include "sample_stream.h"
 
@@ -134,12 +136,21 @@ void stays_on_the_gpu(Engine engine, const char* name, SourceCodec source, const
     // Checked by picture, in the order the pictures come out: frame i of the output has to
     // show frame i of the input, which a reordered or mismatched frame does not.
     const int64_t in_place = frames_in_place(sink);
+    if (r.decoder_hardware.empty()) {
+        std::printf("  skip  %-15s %-4s -> h264  no hardware %s decode on this device: "
+                    "%lld frames, %lld uploaded, %lld converted, %lld units, "
+                    "%lld pictures right\n",
+            name, source_name, source_name, static_cast<long long>(r.frames),
+            static_cast<long long>(r.frames_uploaded), static_cast<long long>(r.frames_converted),
+            static_cast<long long>(units), static_cast<long long>(in_place));
+        CHECK(r.frames == submitted);
+        CHECK(units == submitted);
+        CHECK(in_place == units);
+        return;
+    }
     std::printf("  %-4s  %-15s %-4s -> h264  decoded on '%s', %lld frames, %lld uploaded, "
                 "%lld converted, %lld units, %lld pictures right\n",
-        !r.decoder_hardware.empty() && r.frames_uploaded == 0 && units == submitted
-                && in_place == units
-            ? "ok"
-            : "FAIL",
+        r.frames_uploaded == 0 && units == submitted && in_place == units ? "ok" : "FAIL",
         name, source_name, r.decoder_hardware.c_str(), static_cast<long long>(r.frames),
         static_cast<long long>(r.frames_uploaded), static_cast<long long>(r.frames_converted),
         static_cast<long long>(units), static_cast<long long>(in_place));
@@ -148,7 +159,6 @@ void stays_on_the_gpu(Engine engine, const char* name, SourceCodec source, const
     CHECK(r.frames == submitted);
     CHECK(units == submitted);
     CHECK(in_place == units);
-    CHECK(!r.decoder_hardware.empty());
     CHECK(r.frames_uploaded == 0);
     CHECK(r.frames_converted == 0);
 }

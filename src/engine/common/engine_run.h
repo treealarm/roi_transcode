@@ -8,6 +8,8 @@
 #include "av_handles.h"
 #include "ta_roienc/engine.h"
 
+#include <vector>
+
 extern "C" {
 #include <libavcodec/avcodec.h>
 }
@@ -48,6 +50,15 @@ public:
     int sws_src_w = 0;
     int sws_src_h = 0;
     int sws_src_fmt = -1;
+
+    /// Hardware frames submitted to an asynchronous MFT, held until the packet that encodes
+    /// them comes out. libavcodec's mfenc hands the MFT the texture's IMFSample and drops its
+    /// AVFrame as soon as ProcessInput returns; the MFT's own COM reference keeps the texture
+    /// object alive but is invisible to the decoder's buffer pool, which hands the same
+    /// array slice to the next decoded frame. Without this the MFT can read a frame that has
+    /// been overwritten behind it -- an intermittent wrong picture, seen on the legacy Intel
+    /// Quick Sync MFT.
+    std::vector<roiav::Picture> retained;
 
     /// How many frames this session had to convert or upload before the encoder would take
     /// them. Zero on both is what "zero-copy" means, and the only way to tell whether a
